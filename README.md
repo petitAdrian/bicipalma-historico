@@ -1,47 +1,41 @@
-# BiciPalma Histórico · v0.1
+# BiciPalma histórico
 
-Recolector de disponibilidad de **todas** las estaciones de BiciPalma cada 15 minutos (programación aproximada). No incluye aún la interfaz web pública.
+Web ciudadana para ver cuántas bicis ha habido en cada estación de BiciPalma durante los últimos 6 meses. Permite agrupar las estaciones cercanas a casa y elegir las horas críticas de cada uno.
 
-## Puesta en marcha
+Todo es un único proyecto en el plan gratuito de Cloudflare:
 
-1. Crea un repositorio **público** en GitHub llamado `bicipalma-historico` y sube el contenido de esta carpeta, incluida `.github/workflows/collect.yml`, a la rama principal. Comprueba que GitHub Actions esté habilitado.
-2. Crea una base de datos en [Turso](https://turso.tech/) (puedes llamarla `bicipalma`). Obtén su URL y genera un **token de base de datos**, no un token de administración de la plataforma. La documentación de Turso muestra los comandos `turso db show bicipalma --url` y `turso db tokens create bicipalma`.
-3. En GitHub: **Settings → Secrets and variables → Actions → New repository secret**. Añade `TURSO_DATABASE_URL` (por ejemplo, `libsql://...turso.io`) y `TURSO_AUTH_TOKEN` (token de base de datos). Nunca los incluyas en archivos del repositorio.
-4. Abre **Actions → Recoger BiciPalma → Run workflow** para la primera ejecución manual. Si termina correctamente, se crean las tablas automáticamente.
-5. Comprueba las ejecuciones periódicas en **Actions**. Los horarios UTC previstos son los minutos 07, 22, 37 y 52 de cada hora; GitHub puede retrasarlos u omitirlos.
+- **Recogida** (`src/collector.js`): cada 5 minutos lee la [fuente pública GBFS](https://gbfs.nextbike.net/maps/gbfs/v2/nextbike_ea/gbfs.json) (licencia CC0) y guarda todas las estaciones.
+- **Base de datos** (`src/schema.js`): Cloudflare D1.
+- **API de solo lectura** (`src/index.js`): `/api/stations` y `/api/history/:id`.
+- **Web** (`public/`): sin cuentas, cookies ni datos personales. La selección se guarda en la dirección y en el navegador.
 
-## Pruebas locales
+## Desplegar
 
-`python -m unittest discover -s tests -v`
+1. Entra en [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → importar un repositorio de GitHub.
+2. Elige `bicipalma-historico`, con el nombre de proyecto `bicipalma-historico` y la rama `main`. Comando de despliegue: `npx wrangler deploy`.
+3. Despliega. La base de datos y la programación se crean solas; no hay que configurar claves.
+4. En unos 5 a 10 minutos la web debe decir «Actualizado hace X min».
 
-Para ejecutar una recogida local, configura `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN` como variables de entorno y ejecuta `python collector.py`.
+Cada cambio en `main` se despliega automáticamente. Si la recogida se para más de 20 minutos, la web lo avisa; el motivo aparece en los registros (*Logs*) del Worker.
 
-## Tablas
+## Cómo se calculan las cifras
 
-- `stations`: identificador, nombre, coordenadas y capacidad.
-- `observations`: estación, instante de consulta UTC, último reporte de la fuente, bicicletas, anclajes y estados operativos.
-- `collection_runs`: ejecuciones satisfactorias o fallidas y número de estaciones recogidas.
+- Todo va en hora de Palma, en tramos de 5 minutos.
+- **Día sin bicis:** al menos 15 minutos a cero, en total, dentro de las horas críticas.
+- **Grupo:** se suman las bicis de sus estaciones; está vacío cuando lo están todas a la vez.
+- **Sin dato no es cero.** Si la recogida falla, o la fuente lleva más de 15 minutos sin actualizarse, queda un hueco. Los días con menos del 80 % de los datos en las horas críticas no se evalúan.
+- Una estación fuera de servicio no cuenta como vacía. En un grupo, simplemente no aporta bicis.
 
-Consultas de verificación en el panel SQL de Turso:
+Limitaciones: la fuente puede contar como disponible una bici averiada; no se distinguen los festivos; y en el cambio de hora de octubre, la hora repetida (de 2 a 3 h) conserva solo la segunda lectura.
 
-```sql
-SELECT COUNT(*) AS observaciones, COUNT(DISTINCT station_id) AS estaciones FROM observations;
-SELECT datetime(MAX(observed_at),'unixepoch') AS ultima_consulta_utc FROM observations;
-SELECT datetime(started_at,'unixepoch') AS inicio_utc, outcome, station_count, message FROM collection_runs ORDER BY started_at DESC LIMIT 10;
+La web muestra 6 meses, pero no se borra nada: el histórico completo ocupa unos 65 MB al año y el límite gratuito es de 500 MB.
+
+## Desarrollo
+
+```bash
+npm install
+npm test
+npm run dev
 ```
 
-## Calidad y limitaciones
-
-- Las observaciones reflejan el estado **en el instante consultado**, no viajes realizados ni tiempo exacto sin bicicletas.
-- No se inventan valores: anclajes desconocidos se guardan como NULL. Una estación ausente en el feed no se registra como vacía.
-- Se guardan las horas UTC como segundos Unix; la futura web mostrará Europe/Madrid.
-- Una ejecución fallida se registra en `collection_runs` si la base de datos responde, y hace fallar el workflow para que aparezca en GitHub Actions.
-- `INSERT OR IGNORE` impide duplicar una observación con la misma estación y segundo de consulta. Las ejecuciones solapadas se serializan con `concurrency`.
-- La recolección no es un archivo íntegro de los JSON de origen: en una fase posterior se añadirá exportación/backup independiente para auditoría.
-- Los cron de repositorios públicos pueden deshabilitarse tras 60 días de inactividad; hay que vigilar las ejecuciones.
-- El servicio GBFS puede cambiar de URL, campos o condiciones. Validar el feed en la primera ejecución real.
-- El nombre de estación se actualiza con el último dato; si se necesita histórico de cambios de nombre/capacidad habrá que versionarlo.
-
-## Próximos hitos
-
-v0.2: exportaciones públicas JSON/CSV sin secretos, página de gráficos y cobertura de datos. v0.3: mapas de calor y comparativas. v1.0: informes PDF con metodología.
+En local, `curl "http://localhost:8787/__scheduled"` lanza una recogida.

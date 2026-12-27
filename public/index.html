@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BiciPalma histórico</title>
+  <meta name="description" content="Histórico de bicis disponibles en las estaciones de BiciPalma.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>BiciPalma histórico</h1>
+    <p id="freshness" role="status">Cargando estaciones…</p>
+  </header>
+
+  <main>
+    <section class="picker" aria-label="Elegir estaciones">
+      <div class="picker-tools">
+        <input id="search" type="search" placeholder="Buscar estación" aria-label="Buscar estación" autocomplete="off">
+        <label class="switch"><input id="group" type="checkbox"> Agrupar varias estaciones</label>
+      </div>
+      <div class="picker-body">
+        <div id="map" aria-label="Mapa de estaciones"></div>
+        <ul id="list"></ul>
+      </div>
+      <ul class="legend" aria-label="Bicis disponibles ahora">
+        <li><span class="dot empty"></span>Sin bicis</li>
+        <li><span class="dot low"></span>1 o 2 bicis</li>
+        <li><span class="dot ok"></span>3 o más</li>
+        <li><span class="dot off"></span>Fuera de servicio</li>
+      </ul>
+    </section>
+
+    <p id="hint" class="empty-state">Pulsa una estación para ver su histórico.</p>
+
+    <section id="history" hidden aria-label="Histórico">
+      <h2 id="title"></h2>
+      <ul id="chips"></ul>
+
+      <form id="filters">
+        <fieldset>
+          <legend>Tus horas críticas</legend>
+          <label>De <input id="from" type="time" step="300" required></label>
+          <label>a <input id="to" type="time" step="300" required></label>
+        </fieldset>
+        <fieldset id="weekdays"><legend>Días</legend></fieldset>
+        <label class="period">Periodo
+          <select id="period">
+            <option value="7">7 días</option>
+            <option value="30">30 días</option>
+            <option value="90">3 meses</option>
+            <option value="183">6 meses</option>
+          </select>
+        </label>
+      </form>
+      <p id="message" role="alert"></p>
+
+      <div id="results">
+        <div class="hero">
+          <strong id="hero"></strong>
+          <p id="hero-text"></p>
+        </div>
+        <dl class="tiles">
+          <div><dt>Tiempo sin bicis</dt><dd id="empty-time"></dd></div>
+          <div><dt>Bicis de media</dt><dd id="average"></dd></div>
+          <div><dt>Datos recogidos</dt><dd id="coverage"></dd></div>
+        </dl>
+
+        <figure>
+          <figcaption><h3>Minutos sin bicis cada día</h3><p id="bars-sub"></p></figcaption>
+          <div id="bars" class="chart"></div>
+        </figure>
+        <figure>
+          <figcaption><h3 id="line-title"></h3><p id="line-sub"></p>
+            <button id="back" type="button" hidden>Volver a la media</button></figcaption>
+          <div id="line" class="chart"></div>
+        </figure>
+        <details>
+          <summary>Ver los datos en una tabla</summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Día</th><th>Minutos sin bicis</th><th>Bicis de media</th><th>Datos recogidos</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table></div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Se consulta el número de bicis de cada estación cada 5 minutos. Un día cuenta como «sin bicis» si se acumulan al menos 15 minutos a cero dentro de las horas críticas. Los días con menos del 80 % de los datos en esas horas no se evalúan. Una bici averiada puede figurar como disponible en la fuente.</p>
+    <p>Web ciudadana, no oficial. Datos: BiciPalma / nextbike, licencia CC0.</p>
+  </footer>
+  <div id="tooltip" role="presentation" hidden></div>
+</body>
+</html>
